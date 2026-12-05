@@ -1,0 +1,62 @@
+name: render-chapter
+
+# Render farm HororWRLX / hororidx — cloud rendering via GitHub Actions.
+# Dipicu manual (workflow_dispatch) oleh driver lokal render_github.py.
+# Staging chapter dikirim sebagai artifact input? Tidak — GitHub Actions
+# tidak bisa menerima upload file lewat dispatch. Pola yang dipakai:
+# driver lokal meng-commit folder staging ke branch `staging/<slug>-ch<N>`
+# (atau staging sudah ada di repo), lalu dispatch workflow ini dengan
+# input path staging tersebut. Workflow checkout branch itu, render,
+# dan meng-upload hasil mp4 sebagai artifact.
+
+"on":
+  workflow_dispatch:
+    inputs:
+      staging_path:
+        description: "Path folder staging di repo (berisi gambar + 1 audio chapter)"
+        required: true
+        type: string
+      slug:
+        description: "Slug chapter, mis. kuchisake-osaka"
+        required: true
+        type: string
+      chapter:
+        description: "Nomor chapter"
+        required: true
+        default: "1"
+        type: string
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg + libcairo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libcairo2 libcairo2-dev
+
+      - name: Install Python deps
+        run: pip install pycairo==1.29.2 Pillow
+
+      - name: Render chapter
+        run: |
+          python render_chapter.py "${{ inputs.staging_path }}" \
+            --slug "${{ inputs.slug }}" \
+            --chapter "${{ inputs.chapter }}" \
+            --out "video-${{ inputs.slug }}-ch${{ inputs.chapter }}.mp4"
+
+      - name: Upload hasil mp4 sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ inputs.slug }}-ch${{ inputs.chapter }}
+          path: video-${{ inputs.slug }}-ch${{ inputs.chapter }}.mp4
+          retention-days: 7
